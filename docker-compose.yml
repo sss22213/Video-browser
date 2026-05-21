@@ -1,0 +1,24 @@
+services:
+  video-browser:
+    build: .
+    image: video-browser:latest
+    container_name: video-browser
+    ports:
+      - "9880:9880"
+    volumes:
+      - /media/usb3:/media/usb3:ro
+      - ./.thumbs:/app/.thumbs
+      - ./.hls:/app/.hls
+      - ./sources.json:/app/sources.json
+      - ./history.json:/app/history.json
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,video,utility
+    # CDI device IDs via top-level `devices` (Compose 2.21+ syntax). CDI reads
+    # /etc/cdi/nvidia.yaml on every container start, so a host reboot that
+    # changes /dev/nvidia-uvm's dynamic major doesn't strand the container.
+    # nvidia-cdi-refresh.service regenerates the spec before docker starts
+    # (systemd drop-in at /etc/systemd/system/docker.service.d/nvidia-cdi.conf).
+    devices:
+      - nvidia.com/gpu=all
+    restart: unless-stopped

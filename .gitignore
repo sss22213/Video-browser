@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Runtime cache (transcoder output + thumbnails)
+.hls/
+.thumbs/
+
+# User data (per-deployment, not source)
+history.json
+sources.json
+
+# Local-only config / IDE
+.claude/
+.vscode/
+.idea/
+*.swp
+.DS_Store

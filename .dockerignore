@@ -1,0 +1,9 @@
+__pycache__
+*.pyc
+.thumbs
+.git
+.gitignore
+CLAUDE.md
+docker-compose.yml
+Dockerfile
+.dockerignore

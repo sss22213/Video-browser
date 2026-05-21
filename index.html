@@ -1,0 +1,1711 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title data-i18n="app_title">Local Video Player</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg-primary: #0f0f0f;
+    --bg-secondary: #1a1a1a;
+    --bg-tertiary: #272727;
+    --bg-hover: #3a3a3a;
+    --text-primary: #f1f1f1;
+    --text-secondary: #aaaaaa;
+    --accent: #ff0000;
+    --border: #333;
+    --header-h: 56px;
+    --chips-h: 56px;
+  }
+
+  body {
+    font-family: 'Roboto', 'Noto Sans TC', sans-serif;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    min-height: 100vh;
+  }
+
+  /* ── Header ── */
+  header {
+    position: fixed; top: 0; left: 0; right: 0;
+    height: var(--header-h);
+    background: var(--bg-primary);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 16px; z-index: 100;
+  }
+  .logo {
+    display: flex; align-items: center; gap: 4px;
+    font-size: 20px; font-weight: 700; cursor: pointer; user-select: none;
+  }
+  .logo svg { width: 32px; height: 32px; }
+  .search-bar { display: flex; align-items: center; flex: 0 1 640px; }
+  .search-bar input {
+    flex: 1; height: 40px; padding: 0 16px;
+    background: var(--bg-primary); border: 1px solid var(--border);
+    border-right: none; border-radius: 20px 0 0 20px;
+    color: var(--text-primary); font-size: 16px; outline: none;
+  }
+  .search-bar input:focus { border-color: #3ea6ff; }
+  .search-bar input::placeholder { color: var(--text-secondary); }
+  .search-bar button {
+    height: 40px; padding: 0 20px;
+    background: var(--bg-tertiary); border: 1px solid var(--border);
+    border-radius: 0 20px 20px 0; cursor: pointer; color: var(--text-primary);
+  }
+  .search-bar button svg { width: 20px; height: 20px; fill: currentColor; }
+  .header-right { display: flex; align-items: center; gap: 8px; }
+  .btn-icon {
+    width: 40px; height: 40px; border-radius: 50%; border: none;
+    background: transparent; color: var(--text-primary);
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  .btn-icon:hover { background: var(--bg-tertiary); }
+  .btn-icon svg { width: 24px; height: 24px; fill: currentColor; }
+
+  /* ── Chips bar (home) ── */
+  .chips-bar {
+    position: fixed; top: var(--header-h); left: 0; right: 0;
+    height: var(--chips-h);
+    background: var(--bg-primary);
+    display: flex; align-items: center; gap: 12px;
+    padding: 0 24px; z-index: 90;
+    overflow-x: auto; white-space: nowrap;
+    scrollbar-width: none;
+  }
+  .chips-bar::-webkit-scrollbar { display: none; }
+  .chip {
+    padding: 8px 14px; border-radius: 8px;
+    background: var(--bg-tertiary); color: var(--text-primary);
+    border: 1px solid transparent; cursor: pointer; font-size: 14px;
+    font-weight: 500; flex-shrink: 0;
+  }
+  .chip:hover { background: var(--bg-hover); }
+  .chip.active { background: #f1f1f1; color: #0f0f0f; }
+
+  /* ── Home view (grid) ── */
+  .home {
+    padding: calc(var(--header-h) + var(--chips-h) + 16px) 24px 40px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 16px 16px;
+  }
+  .card {
+    cursor: pointer; display: flex; flex-direction: column;
+    border-radius: 12px; overflow: hidden;
+  }
+  .card-thumb {
+    position: relative; width: 100%; aspect-ratio: 16/9;
+    background: #222; border-radius: 12px; overflow: hidden;
+  }
+  .card-thumb img {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; transition: transform 0.2s;
+  }
+  .card:hover .card-thumb img { transform: scale(1.02); }
+  .card-thumb .placeholder {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: #555; font-size: 40px;
+  }
+  .card-thumb .duration {
+    position: absolute; bottom: 6px; right: 6px;
+    background: rgba(0,0,0,0.85); color: #fff; font-size: 12px;
+    padding: 3px 6px; border-radius: 4px; font-weight: 500;
+  }
+  .card-thumb .watched-badge {
+    position: absolute; top: 6px; left: 6px;
+    background: rgba(0,0,0,0.85); color: #fff; font-size: 11px;
+    padding: 2px 6px; border-radius: 3px; font-weight: 600;
+  }
+  .card-thumb .progress {
+    position: absolute; bottom: 0; left: 0; right: 0; height: 3px;
+    background: rgba(255,255,255,0.3);
+  }
+  .card-thumb .progress > div { height: 100%; background: var(--accent); }
+  .card-body {
+    display: flex; gap: 12px; padding: 12px 4px 0;
+  }
+  .card-avatar {
+    width: 36px; height: 36px; border-radius: 50%;
+    background: #3ea6ff; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: #0f0f0f; font-weight: 700; font-size: 14px;
+  }
+  .card-info { flex: 1; min-width: 0; }
+  .card-title {
+    font-size: 14px; font-weight: 600; line-height: 1.4;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden; margin-bottom: 4px;
+  }
+  .card-meta { font-size: 13px; color: var(--text-secondary); line-height: 1.5; }
+
+  /* ── Watch view ── */
+  .watch {
+    display: flex; max-width: 1800px; margin: 0 auto;
+    padding-top: calc(var(--header-h) + 24px); padding-bottom: 40px;
+    gap: 24px;
+  }
+  .primary { flex: 1; min-width: 0; padding: 0 24px; }
+  .secondary { width: 432px; flex-shrink: 0; padding: 0 24px 0 0; }
+
+  .player-wrap {
+    position: relative; width: 100%; aspect-ratio: 16/9;
+    background: #000; border-radius: 12px; overflow: hidden; cursor: pointer;
+  }
+  .player-wrap video { width: 100%; height: 100%; display: block; cursor: default; }
+  .video-meta-left {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+  .dl-speed {
+    display: inline-flex; align-items: center;
+    background: var(--bg-tertiary); color: var(--text-primary);
+    padding: 4px 10px; border-radius: 12px;
+    font-size: 13px; font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+  .quality-picker { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+  .quality-btn {
+    padding: 4px 10px; border-radius: 12px;
+    border: 1px solid var(--border);
+    background: transparent; color: var(--text-secondary);
+    font-size: 12px; font-weight: 500; cursor: pointer;
+  }
+  .quality-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+  .quality-btn.active {
+    background: var(--text-primary); color: var(--bg-primary);
+    border-color: var(--text-primary);
+  }
+
+  .video-title { font-size: 20px; font-weight: 600; margin: 16px 0 8px; line-height: 1.4; }
+  .video-meta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  .video-stats { color: var(--text-secondary); font-size: 14px; }
+  .video-actions { display: flex; gap: 8px; }
+  .btn-action {
+    display: flex; align-items: center; gap: 6px;
+    padding: 8px 16px; border-radius: 20px; border: none;
+    background: var(--bg-tertiary); color: var(--text-primary);
+    font-size: 14px; cursor: pointer; font-weight: 500;
+  }
+  .btn-action:hover { background: var(--bg-hover); }
+  .btn-action svg { width: 20px; height: 20px; fill: currentColor; }
+
+  .source-info {
+    display: flex; align-items: center; gap: 12px; margin: 16px 0;
+    padding: 12px; background: var(--bg-tertiary); border-radius: 12px;
+  }
+  .source-icon {
+    width: 42px; height: 42px; border-radius: 50%;
+    background: #3ea6ff; display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .source-icon svg { width: 22px; height: 22px; fill: #0f0f0f; }
+  .source-name { font-size: 16px; font-weight: 600; }
+  .source-path { font-size: 12px; color: var(--text-secondary); word-break: break-all; }
+  .source-file-count { font-size: 12px; color: var(--text-secondary); }
+
+  /* ── Sidebar (watch view recommendations) ── */
+  .sidebar-header {
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;
+  }
+  .sidebar-header h3 { font-size: 16px; }
+  .sidebar-count { font-size: 13px; color: var(--text-secondary); }
+  .sidebar-list { display: flex; flex-direction: column; gap: 8px; }
+  .sidebar-card {
+    display: flex; gap: 8px; cursor: pointer; border-radius: 8px; padding: 4px;
+    transition: background 0.2s;
+  }
+  .sidebar-card:hover { background: var(--bg-tertiary); }
+  .sidebar-card.active { background: var(--bg-tertiary); }
+  .sidebar-thumb {
+    width: 168px; height: 94px; border-radius: 8px; flex-shrink: 0;
+    background: #222; overflow: hidden; position: relative;
+  }
+  .sidebar-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .sidebar-thumb .placeholder {
+    width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+    color: #555; font-size: 28px;
+  }
+  .sidebar-thumb .duration {
+    position: absolute; bottom: 4px; right: 4px;
+    background: rgba(0,0,0,0.85); color: #fff; font-size: 12px;
+    padding: 2px 6px; border-radius: 4px; font-weight: 500;
+  }
+  .sidebar-thumb .watched-badge {
+    position: absolute; top: 4px; left: 4px;
+    background: rgba(0,0,0,0.85); color: #fff; font-size: 10px;
+    padding: 1px 5px; border-radius: 3px; font-weight: 600;
+  }
+  .sidebar-thumb .progress {
+    position: absolute; bottom: 0; left: 0; right: 0; height: 3px;
+    background: rgba(255,255,255,0.3);
+  }
+  .sidebar-thumb .progress > div { height: 100%; background: var(--accent); }
+  .sidebar-info { flex: 1; min-width: 0; }
+  .sidebar-info .title {
+    font-size: 14px; font-weight: 600; line-height: 1.4;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    margin-bottom: 4px;
+  }
+  .sidebar-info .meta { font-size: 12px; color: var(--text-secondary); }
+
+  /* ── Settings Panel ── */
+  .settings-overlay {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 200;
+  }
+  .settings-overlay.show { display: block; }
+  .settings-panel {
+    position: fixed; top: 0; right: 0; bottom: 0; width: 520px; max-width: 100vw;
+    background: var(--bg-secondary); z-index: 201;
+    padding: 24px; overflow-y: auto;
+    box-shadow: -4px 0 20px rgba(0,0,0,0.5);
+    display: none;
+  }
+  .settings-panel.show { display: block; }
+  .settings-header {
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px;
+  }
+  .settings-header h2 { font-size: 20px; }
+  .source-list { display: flex; flex-direction: column; gap: 12px; margin-bottom: 24px; }
+  .source-item {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px; background: var(--bg-tertiary); border-radius: 12px;
+  }
+  .source-item .info { flex: 1; min-width: 0; }
+  .source-item .name { font-weight: 600; font-size: 14px; }
+  .source-item .path {
+    font-size: 12px; color: var(--text-secondary);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px;
+  }
+  .source-item .count { font-size: 12px; color: var(--text-secondary); }
+  .btn-remove {
+    width: 32px; height: 32px; border-radius: 50%; border: none;
+    background: transparent; color: var(--text-secondary); cursor: pointer;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .btn-remove:hover { background: var(--bg-hover); color: var(--accent); }
+
+  .empty-state {
+    text-align: center; padding: 80px 20px; color: var(--text-secondary);
+  }
+  .empty-state svg { width: 80px; height: 80px; opacity: 0.3; fill: currentColor; margin-bottom: 16px; }
+  .empty-state p { margin-bottom: 8px; font-size: 15px; }
+  .empty-state .hint { font-size: 13px; }
+
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    background: #fff; color: #000; padding: 12px 24px; border-radius: 8px;
+    font-size: 14px; font-weight: 500; z-index: 300;
+    animation: toastIn 0.3s, toastOut 0.3s 2.7s;
+  }
+  @keyframes toastIn { from { opacity: 0; transform: translateX(-50%) translateY(20px); } }
+  @keyframes toastOut { to { opacity: 0; transform: translateX(-50%) translateY(20px); } }
+
+  /* ── Speed Test view ── */
+  .speedtest {
+    max-width: 720px; margin: 0 auto;
+    padding: calc(var(--header-h) + 32px) 24px 40px;
+  }
+  .speedtest h1 { font-size: 24px; margin-bottom: 8px; }
+  .speedtest .desc { color: var(--text-secondary); font-size: 14px; margin-bottom: 24px; }
+  .speedtest-card {
+    background: var(--bg-secondary); border-radius: 12px;
+    padding: 24px; margin-bottom: 16px;
+  }
+  .speedtest-result {
+    font-size: 48px; font-weight: 700; line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+    margin: 8px 0;
+  }
+  .speedtest-result .unit { font-size: 20px; color: var(--text-secondary); font-weight: 500; margin-left: 6px; }
+  .speedtest-progress {
+    height: 6px; background: var(--bg-tertiary); border-radius: 3px;
+    overflow: hidden; margin: 16px 0;
+  }
+  .speedtest-progress > div { height: 100%; background: #3ea6ff; width: 0; transition: width 0.1s linear; }
+  .speedtest-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 0; font-size: 14px;
+  }
+  .speedtest-row + .speedtest-row { border-top: 1px solid var(--border); }
+  .speedtest-row .label { color: var(--text-secondary); }
+  .speedtest-row .value { font-variant-numeric: tabular-nums; font-weight: 500; }
+  .speedtest-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+  .speedtest-btn {
+    padding: 10px 20px; border-radius: 20px; border: none;
+    background: #3ea6ff; color: #0f0f0f; font-size: 14px; font-weight: 600;
+    cursor: pointer;
+  }
+  .speedtest-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .speedtest-btn.secondary { background: var(--bg-tertiary); color: var(--text-primary); }
+  .speedtest-size-select {
+    display: inline-flex; align-items: center; gap: 6px;
+    color: var(--text-secondary); font-size: 13px;
+  }
+  .speedtest-size-select select {
+    background: var(--bg-tertiary); color: var(--text-primary);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 6px 10px; font-size: 13px;
+  }
+
+  @media (max-width: 1000px) {
+    .watch { flex-direction: column; }
+    .secondary { width: 100%; padding: 0 24px; }
+    .sidebar-thumb { width: 140px; height: 78px; }
+  }
+  @media (max-width: 600px) {
+    .search-bar { display: none; }
+    .primary, .secondary { padding: 0 8px; }
+    .home { padding-left: 8px; padding-right: 8px; }
+    .chips-bar { padding: 0 8px; }
+  }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
+</head>
+<body>
+
+<!-- Header -->
+<header>
+  <div class="logo" onclick="goHome()">
+    <svg viewBox="0 0 24 24">
+      <path d="M12 0C5.37 0 0 5.37 0 12s5.37 12 12 12 12-5.37 12-12S18.63 0 12 0z" fill="#fff"/>
+      <path d="M10.5 16.5v-9l6 4.5-6 4.5z" fill="var(--accent)"/>
+    </svg>
+    VideoPlayer
+  </div>
+  <div class="search-bar">
+    <input type="text" id="searchInput" data-i18n-attr="placeholder:search_placeholder" placeholder="搜尋影片..." onkeydown="if(event.key==='Enter')doSearch()">
+    <button onclick="doSearch()">
+      <svg viewBox="0 0 24 24"><path d="M10 18a8 8 0 100-16 8 8 0 000 16zm6.6-1.6l4.4 4.4-1.4 1.4-4.4-4.4A8.96 8.96 0 0018 10a8.96 8.96 0 00-2.6-6.4l-1.4 1.4A6.96 6.96 0 0116 10a6.96 6.96 0 01-2.6 6.4z"/></svg>
+    </button>
+  </div>
+  <div class="header-right">
+    <button class="btn-icon" onclick="location.hash='#/speedtest'" data-i18n-attr="title:tooltip_speedtest" title="網路速度測試">
+      <svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 100 16 8 8 0 000-16zm0 2a6 6 0 016 6 6 6 0 01-1.76 4.24l-1.42-1.42A4 4 0 0016 12a4 4 0 00-4-4 4 4 0 00-2.83 1.17L7.76 7.76A6 6 0 0112 6zm-4.24 1.76L9.17 9.17A4 4 0 008 12a4 4 0 001.17 2.83l-1.41 1.41A6 6 0 016 12a6 6 0 011.76-4.24zM12 10a2 2 0 012 2 2 2 0 01-2 2 2 2 0 01-2-2 2 2 0 012-2z"/></svg>
+    </button>
+    <button class="btn-icon" onclick="openSettings()" data-i18n-attr="title:tooltip_settings" title="設定 - 管理影片來源">
+      <svg viewBox="0 0 24 24"><path d="M12 15.5A3.5 3.5 0 018.5 12 3.5 3.5 0 0112 8.5a3.5 3.5 0 013.5 3.5 3.5 3.5 0 01-3.5 3.5zm7.43-2.53c.04-.3.07-.61.07-.97 0-.36-.03-.67-.07-1l2.11-1.65c.19-.15.24-.42.12-.64l-2-3.46a.5.5 0 00-.61-.22l-2.49 1c-.52-.39-1.06-.73-1.66-1.01l-.38-2.65A.49.49 0 0013 2h-4c-.25 0-.46.18-.49.42l-.38 2.65c-.6.28-1.14.62-1.66 1.01l-2.49-1a.5.5 0 00-.61.22l-2 3.46c-.13.22-.07.49.12.64L2.57 11c-.04.32-.07.64-.07 1 0 .36.03.67.07.97l-2.11 1.65c-.19.15-.24.42-.12.64l2 3.46c.12.22.37.3.61.22l2.49-1c.52.39 1.06.73 1.66 1.01l.38 2.65c.03.24.24.42.49.42h4c.25 0 .46-.18.49-.42l.38-2.65c.6-.28 1.14-.62 1.66-1.01l2.49 1c.24.08.49 0 .61-.22l2-3.46c.12-.22.07-.49-.12-.64l-2.11-1.65z"/></svg>
+    </button>
+  </div>
+</header>
+
+<!-- Home view -->
+<div id="homeView">
+  <div class="chips-bar" id="chipsBar"></div>
+  <div class="home">
+    <div class="empty-state" id="homeEmpty" style="display:none;">
+      <svg viewBox="0 0 24 24">
+        <path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/>
+      </svg>
+      <p data-i18n="home_no_sources_title">尚無影片來源</p>
+      <p class="hint" data-i18n-html="home_no_sources_hint">點擊右上方 <strong>設定</strong> 按鈕新增本機資料夾</p>
+    </div>
+    <div class="grid" id="homeGrid"></div>
+  </div>
+</div>
+
+<!-- Watch view -->
+<div id="watchView" class="watch" style="display:none;">
+  <div class="primary">
+    <div class="player-wrap" id="playerWrap" onclick="togglePlay()"></div>
+
+    <h1 class="video-title" id="videoTitle"></h1>
+
+    <div class="video-meta">
+      <div class="video-meta-left">
+        <div class="video-stats" id="videoStats"></div>
+        <span class="dl-speed" id="dlSpeed">↓ –</span>
+        <div class="quality-picker" id="qualityPicker"></div>
+      </div>
+      <div class="video-actions">
+        <button class="btn-action" onclick="prevVideo()">
+          <svg viewBox="0 0 24 24"><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+          <span data-i18n="watch_prev">上一個</span>
+        </button>
+        <button class="btn-action" onclick="nextVideo()">
+          <span data-i18n="watch_next">下一個</span>
+          <svg viewBox="0 0 24 24"><path d="M8.59 16.59L10 18l6-6-6-6-1.41 1.41L13.17 12z"/></svg>
+        </button>
+        <button class="btn-action" onclick="toggleFullscreen()">
+          <svg viewBox="0 0 24 24"><path d="M3 5v5h2V7h4V5H3zm8 0v2h4V5h-4zm8 0v2h-4V5h4zm0 4h2v5h-5h-2V9h5zM7 15H5v2h4v-4H7v2zm8 0v2h4v-2h-2v-2h-2zm-4 2h-2v2h2v-2z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="source-info" id="sourceInfo">
+      <div class="source-icon">
+        <svg viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>
+      </div>
+      <div>
+        <div class="source-name" id="sourceName"></div>
+        <div class="source-path" id="sourcePath"></div>
+        <div class="source-file-count" id="sourceFileCount"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="secondary">
+    <div class="sidebar-header">
+      <h3 data-i18n="watch_sidebar_title">更多影片</h3>
+      <span class="sidebar-count" id="sidebarCount"></span>
+    </div>
+    <div class="sidebar-list" id="sidebarList"></div>
+  </div>
+</div>
+
+<!-- Speed Test view -->
+<div id="speedtestView" class="speedtest" style="display:none;">
+  <h1 data-i18n="speedtest_title">網路速度測試</h1>
+  <p class="desc" data-i18n="speedtest_desc">從伺服器下載一段空白資料,測你的下行頻寬。可以用來估算適合的播放畫質。</p>
+
+  <div class="speedtest-card">
+    <div class="speedtest-row">
+      <span class="label" data-i18n="speedtest_current">即時速度</span>
+      <span class="value" id="stCurrent">–</span>
+    </div>
+    <div class="speedtest-progress"><div id="stBar"></div></div>
+    <div class="speedtest-result" id="stResult">– <span class="unit">Mbps</span></div>
+    <div class="speedtest-row">
+      <span class="label" data-i18n="speedtest_downloaded">已下載</span>
+      <span class="value" id="stDownloaded">0 MB</span>
+    </div>
+    <div class="speedtest-row">
+      <span class="label" data-i18n="speedtest_elapsed">耗時</span>
+      <span class="value" id="stElapsed">0.0 s</span>
+    </div>
+    <div class="speedtest-row">
+      <span class="label" data-i18n="speedtest_recommend">建議播放畫質</span>
+      <span class="value" id="stRecommend">–</span>
+    </div>
+
+    <div class="speedtest-actions">
+      <button class="speedtest-btn" id="stRunBtn" onclick="runSpeedTest()" data-i18n="speedtest_start">開始測試</button>
+      <label class="speedtest-size-select">
+        <span data-i18n="speedtest_size_label">測試大小</span>
+        <select id="stSize">
+          <option value="10">10 MB</option>
+          <option value="25" selected>25 MB</option>
+          <option value="50">50 MB</option>
+          <option value="100">100 MB</option>
+        </select>
+      </label>
+      <button class="speedtest-btn secondary" onclick="goHome()" data-i18n="back_home">回首頁</button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings Panel -->
+<div class="settings-overlay" id="settingsOverlay" onclick="if(event.target===this)closeSettings()"></div>
+<div class="settings-panel" id="settingsPanel">
+  <div class="settings-header">
+    <h2 data-i18n="settings_title">設定</h2>
+    <button class="btn-icon" onclick="closeSettings()">
+      <svg viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+    </button>
+  </div>
+
+  <h3 style="margin-bottom:12px;font-size:15px;" data-i18n="settings_language_title">語言</h3>
+  <select id="langSelect" onchange="setLocale(this.value)"
+    style="width:100%;padding:10px 12px;background:var(--bg-tertiary);border:1px solid var(--border);border-radius:8px;color:var(--text-primary);font-size:14px;margin-bottom:24px;outline:none;cursor:pointer;">
+  </select>
+
+  <h3 style="margin-bottom:12px;font-size:15px;" data-i18n="settings_sources_title">影片來源</h3>
+  <p style="font-size:13px;color:var(--text-secondary);margin-bottom:16px;" data-i18n="settings_sources_desc">輸入本機資料夾路徑，系統會自動掃描其中的影片檔案。</p>
+
+  <div style="display:flex;gap:8px;margin-bottom:16px;">
+    <input type="text" id="folderPathInput" data-i18n-attr="placeholder:settings_folder_placeholder" placeholder="例: /home/user/Videos"
+      style="flex:1;padding:10px 12px;background:var(--bg-tertiary);border:1px solid var(--border);border-radius:8px;color:var(--text-primary);font-size:14px;outline:none;">
+    <button onclick="addSource()" data-i18n="settings_add"
+      style="padding:10px 20px;border-radius:8px;border:none;background:#3ea6ff;color:#0f0f0f;font-weight:600;cursor:pointer;">
+      新增
+    </button>
+  </div>
+
+  <div class="source-list" id="settingsSourceList"></div>
+
+  <div style="margin-top:24px;padding-top:16px;border-top:1px solid var(--border);">
+    <h3 style="margin-bottom:8px;font-size:15px;" data-i18n="settings_history_title">觀看紀錄</h3>
+    <p style="font-size:13px;color:var(--text-secondary);margin-bottom:12px;" data-i18n="settings_history_desc">會記錄每部影片的播放位置，下次開啟自動接續。</p>
+    <button onclick="clearHistory()" data-i18n="settings_clear_history"
+      style="padding:10px 16px;border-radius:8px;border:1px solid var(--border);background:var(--bg-tertiary);color:var(--text-primary);font-size:14px;cursor:pointer;">
+      清除所有觀看紀錄
+    </button>
+  </div>
+
+  <div style="margin-top:24px;padding-top:16px;border-top:1px solid var(--border);">
+    <h3 style="margin-bottom:8px;font-size:15px;" data-i18n="settings_hls_title">HLS 轉碼快取</h3>
+    <p style="font-size:13px;color:var(--text-secondary);margin-bottom:12px;" data-i18n-html="settings_hls_desc">播放時即時轉成 HLS 的暫存分段檔，存放於 <code>.hls/</code>。清除前會先停止進行中的轉碼。</p>
+    <button onclick="clearHlsCache()" data-i18n="settings_clear_hls"
+      style="padding:10px 16px;border-radius:8px;border:1px solid var(--border);background:var(--bg-tertiary);color:var(--text-primary);font-size:14px;cursor:pointer;">
+      清除 HLS 轉碼快取
+    </button>
+  </div>
+
+  <div style="margin-top:24px;padding-top:16px;border-top:1px solid var(--border);">
+    <h3 style="margin-bottom:8px;font-size:15px;" data-i18n="settings_formats_title">支援的格式</h3>
+    <p style="font-size:13px;color:var(--text-secondary);line-height:1.6;">
+      .mp4 &middot; .webm &middot; .ogg &middot; .ogv &middot; .mov &middot; .m4v &middot; .mkv &middot; .avi &middot; .flv &middot; .wmv
+    </p>
+  </div>
+</div>
+
+<script>
+// ── i18n ──────────────────────────────────────────────────────────────────
+// String tables for the five supported locales. Keys are stable identifiers;
+// values may use {placeholders} replaced at lookup time via t(key, params).
+const LOCALES = {
+  'zh-TW': {
+    app_title: '本機影片播放器',
+    search_placeholder: '搜尋影片...',
+    tooltip_speedtest: '網路速度測試',
+    tooltip_settings: '設定 - 管理影片來源',
+    tooltip_remove: '移除',
+    chip_all: '全部',
+    chip_history: '歷史',
+    home_no_sources_title: '尚無影片來源',
+    home_no_sources_hint: '點擊右上方 <strong>設定</strong> 按鈕新增本機資料夾',
+    home_no_history_title: '尚無觀看紀錄',
+    home_no_history_hint: '看過的影片會出現在這裡',
+    watched_badge: '已看',
+    watch_prev: '上一個',
+    watch_next: '下一個',
+    watch_sidebar_title: '更多影片',
+    watch_video_meta: '長度 {duration} · {size}',
+    watch_source_total: '共 {count} 部影片',
+    watch_sidebar_count: '{shown} / {total} 部',
+    source_files_count: '{count} 部',
+    speedtest_title: '網路速度測試',
+    speedtest_desc: '從伺服器下載一段空白資料，測你的下行頻寬。可以用來估算適合的播放畫質。',
+    speedtest_current: '即時速度',
+    speedtest_downloaded: '已下載',
+    speedtest_elapsed: '耗時',
+    speedtest_recommend: '建議播放畫質',
+    speedtest_recommend_value: '{quality}（{mbs} MB/s）',
+    speedtest_size_label: '測試大小',
+    speedtest_start: '開始測試',
+    speedtest_testing: '測試中…',
+    speedtest_retest: '重新測試',
+    speedtest_failed: '失敗',
+    back_home: '回首頁',
+    settings_title: '設定',
+    settings_language_title: '語言',
+    settings_sources_title: '影片來源',
+    settings_sources_desc: '輸入本機資料夾路徑，系統會自動掃描其中的影片檔案。',
+    settings_folder_placeholder: '例: /home/user/Videos',
+    settings_add: '新增',
+    settings_history_title: '觀看紀錄',
+    settings_history_desc: '會記錄每部影片的播放位置，下次開啟自動接續。',
+    settings_clear_history: '清除所有觀看紀錄',
+    settings_hls_title: 'HLS 轉碼快取',
+    settings_hls_desc: '播放時即時轉成 HLS 的暫存分段檔，存放於 <code>.hls/</code>。清除前會先停止進行中的轉碼。',
+    settings_clear_hls: '清除 HLS 轉碼快取',
+    settings_formats_title: '支援的格式',
+    confirm_clear_history: '確定要清除所有觀看紀錄嗎？',
+    confirm_clear_hls: '確定要清除 HLS 轉碼快取？進行中的播放會中斷。',
+    toast_history_cleared: '觀看紀錄已清除',
+    toast_hls_cleared: '已清除 {count} 筆轉碼快取',
+    toast_clear_failed: '清除失敗',
+    toast_source_added: '已新增來源，找到 {count} 個影片',
+    toast_add_failed: '新增失敗',
+    toast_source_removed: '已移除來源',
+  },
+  'zh-CN': {
+    app_title: '本机影片播放器',
+    search_placeholder: '搜索影片...',
+    tooltip_speedtest: '网络速度测试',
+    tooltip_settings: '设置 - 管理影片来源',
+    tooltip_remove: '移除',
+    chip_all: '全部',
+    chip_history: '历史',
+    home_no_sources_title: '尚无影片来源',
+    home_no_sources_hint: '点击右上方 <strong>设置</strong> 按钮添加本机文件夹',
+    home_no_history_title: '尚无观看记录',
+    home_no_history_hint: '看过的影片会出现在这里',
+    watched_badge: '已看',
+    watch_prev: '上一个',
+    watch_next: '下一个',
+    watch_sidebar_title: '更多影片',
+    watch_video_meta: '时长 {duration} · {size}',
+    watch_source_total: '共 {count} 部影片',
+    watch_sidebar_count: '{shown} / {total} 部',
+    source_files_count: '{count} 部',
+    speedtest_title: '网络速度测试',
+    speedtest_desc: '从服务器下载一段空白数据，测你的下行带宽。可用于估算适合的播放画质。',
+    speedtest_current: '实时速度',
+    speedtest_downloaded: '已下载',
+    speedtest_elapsed: '耗时',
+    speedtest_recommend: '建议播放画质',
+    speedtest_recommend_value: '{quality}（{mbs} MB/s）',
+    speedtest_size_label: '测试大小',
+    speedtest_start: '开始测试',
+    speedtest_testing: '测试中…',
+    speedtest_retest: '重新测试',
+    speedtest_failed: '失败',
+    back_home: '返回首页',
+    settings_title: '设置',
+    settings_language_title: '语言',
+    settings_sources_title: '影片来源',
+    settings_sources_desc: '输入本机文件夹路径，系统会自动扫描其中的影片文件。',
+    settings_folder_placeholder: '例: /home/user/Videos',
+    settings_add: '添加',
+    settings_history_title: '观看记录',
+    settings_history_desc: '会记录每部影片的播放位置，下次打开自动续播。',
+    settings_clear_history: '清除所有观看记录',
+    settings_hls_title: 'HLS 转码缓存',
+    settings_hls_desc: '播放时实时转成 HLS 的暂存分段文件，存放于 <code>.hls/</code>。清除前会先停止进行中的转码。',
+    settings_clear_hls: '清除 HLS 转码缓存',
+    settings_formats_title: '支持的格式',
+    confirm_clear_history: '确定要清除所有观看记录吗？',
+    confirm_clear_hls: '确定要清除 HLS 转码缓存？进行中的播放会中断。',
+    toast_history_cleared: '观看记录已清除',
+    toast_hls_cleared: '已清除 {count} 条转码缓存',
+    toast_clear_failed: '清除失败',
+    toast_source_added: '已添加来源，找到 {count} 个影片',
+    toast_add_failed: '添加失败',
+    toast_source_removed: '已移除来源',
+  },
+  'en': {
+    app_title: 'Local Video Player',
+    search_placeholder: 'Search videos...',
+    tooltip_speedtest: 'Network speed test',
+    tooltip_settings: 'Settings — manage video sources',
+    tooltip_remove: 'Remove',
+    chip_all: 'All',
+    chip_history: 'History',
+    home_no_sources_title: 'No video sources yet',
+    home_no_sources_hint: 'Click the <strong>Settings</strong> button in the top right to add a local folder',
+    home_no_history_title: 'No watch history yet',
+    home_no_history_hint: 'Videos you watch will show up here',
+    watched_badge: 'Watched',
+    watch_prev: 'Previous',
+    watch_next: 'Next',
+    watch_sidebar_title: 'More videos',
+    watch_video_meta: '{duration} · {size}',
+    watch_source_total: '{count} videos total',
+    watch_sidebar_count: '{shown} / {total}',
+    source_files_count: '{count} files',
+    speedtest_title: 'Network speed test',
+    speedtest_desc: 'Downloads a blank chunk from the server to measure your downlink bandwidth. Useful for picking a playback quality.',
+    speedtest_current: 'Current speed',
+    speedtest_downloaded: 'Downloaded',
+    speedtest_elapsed: 'Elapsed',
+    speedtest_recommend: 'Recommended quality',
+    speedtest_recommend_value: '{quality} ({mbs} MB/s)',
+    speedtest_size_label: 'Test size',
+    speedtest_start: 'Start test',
+    speedtest_testing: 'Testing…',
+    speedtest_retest: 'Test again',
+    speedtest_failed: 'Failed',
+    back_home: 'Back to home',
+    settings_title: 'Settings',
+    settings_language_title: 'Language',
+    settings_sources_title: 'Video sources',
+    settings_sources_desc: 'Enter a local folder path; the server will scan it for video files.',
+    settings_folder_placeholder: 'e.g. /home/user/Videos',
+    settings_add: 'Add',
+    settings_history_title: 'Watch history',
+    settings_history_desc: 'The position of each video is saved so playback resumes next time.',
+    settings_clear_history: 'Clear all watch history',
+    settings_hls_title: 'HLS transcode cache',
+    settings_hls_desc: 'Segment files written on the fly during playback, stored in <code>.hls/</code>. Clearing also stops in-flight ffmpeg jobs.',
+    settings_clear_hls: 'Clear HLS transcode cache',
+    settings_formats_title: 'Supported formats',
+    confirm_clear_history: 'Clear all watch history?',
+    confirm_clear_hls: 'Clear the HLS transcode cache? Any in-flight playback will be interrupted.',
+    toast_history_cleared: 'Watch history cleared',
+    toast_hls_cleared: 'Cleared {count} cache entries',
+    toast_clear_failed: 'Clear failed',
+    toast_source_added: 'Source added, found {count} videos',
+    toast_add_failed: 'Add failed',
+    toast_source_removed: 'Source removed',
+  },
+  'ja': {
+    app_title: 'ローカル動画プレーヤー',
+    search_placeholder: '動画を検索...',
+    tooltip_speedtest: 'ネットワーク速度テスト',
+    tooltip_settings: '設定 - 動画ソース管理',
+    tooltip_remove: '削除',
+    chip_all: 'すべて',
+    chip_history: '履歴',
+    home_no_sources_title: '動画ソースがありません',
+    home_no_sources_hint: '右上の <strong>設定</strong> ボタンからローカルフォルダを追加してください',
+    home_no_history_title: '視聴履歴がありません',
+    home_no_history_hint: '視聴した動画はここに表示されます',
+    watched_badge: '視聴済み',
+    watch_prev: '前へ',
+    watch_next: '次へ',
+    watch_sidebar_title: 'その他の動画',
+    watch_video_meta: '長さ {duration} · {size}',
+    watch_source_total: '全 {count} 本',
+    watch_sidebar_count: '{shown} / {total}',
+    source_files_count: '{count} 本',
+    speedtest_title: 'ネットワーク速度テスト',
+    speedtest_desc: 'サーバーから空データをダウンロードして下り帯域を計測します。適切な再生品質の目安になります。',
+    speedtest_current: '現在の速度',
+    speedtest_downloaded: 'ダウンロード済み',
+    speedtest_elapsed: '経過時間',
+    speedtest_recommend: '推奨画質',
+    speedtest_recommend_value: '{quality}（{mbs} MB/s）',
+    speedtest_size_label: 'テストサイズ',
+    speedtest_start: 'テスト開始',
+    speedtest_testing: 'テスト中…',
+    speedtest_retest: '再テスト',
+    speedtest_failed: '失敗',
+    back_home: 'ホームに戻る',
+    settings_title: '設定',
+    settings_language_title: '言語',
+    settings_sources_title: '動画ソース',
+    settings_sources_desc: 'ローカルフォルダのパスを入力すると、その中の動画ファイルを自動的にスキャンします。',
+    settings_folder_placeholder: '例: /home/user/Videos',
+    settings_add: '追加',
+    settings_history_title: '視聴履歴',
+    settings_history_desc: '各動画の再生位置を保存し、次回開いたときに自動的に続きから再生します。',
+    settings_clear_history: '視聴履歴をすべて削除',
+    settings_hls_title: 'HLS トランスコードキャッシュ',
+    settings_hls_desc: '再生時にリアルタイムで生成される HLS セグメントファイル。<code>.hls/</code> に保存されます。削除前に進行中のトランスコードを停止します。',
+    settings_clear_hls: 'HLS トランスコードキャッシュを削除',
+    settings_formats_title: '対応フォーマット',
+    confirm_clear_history: '視聴履歴をすべて削除しますか？',
+    confirm_clear_hls: 'HLS トランスコードキャッシュを削除しますか？再生中の動画は中断されます。',
+    toast_history_cleared: '視聴履歴を削除しました',
+    toast_hls_cleared: '{count} 件のキャッシュを削除しました',
+    toast_clear_failed: '削除に失敗しました',
+    toast_source_added: 'ソースを追加しました。{count} 本の動画が見つかりました',
+    toast_add_failed: '追加に失敗しました',
+    toast_source_removed: 'ソースを削除しました',
+  },
+  'de': {
+    app_title: 'Lokaler Videoplayer',
+    search_placeholder: 'Videos suchen...',
+    tooltip_speedtest: 'Geschwindigkeitstest',
+    tooltip_settings: 'Einstellungen — Videoquellen verwalten',
+    tooltip_remove: 'Entfernen',
+    chip_all: 'Alle',
+    chip_history: 'Verlauf',
+    home_no_sources_title: 'Noch keine Videoquellen',
+    home_no_sources_hint: 'Klicke oben rechts auf <strong>Einstellungen</strong>, um einen lokalen Ordner hinzuzufügen',
+    home_no_history_title: 'Noch kein Wiedergabeverlauf',
+    home_no_history_hint: 'Angesehene Videos erscheinen hier',
+    watched_badge: 'Gesehen',
+    watch_prev: 'Zurück',
+    watch_next: 'Weiter',
+    watch_sidebar_title: 'Weitere Videos',
+    watch_video_meta: '{duration} · {size}',
+    watch_source_total: '{count} Videos insgesamt',
+    watch_sidebar_count: '{shown} / {total}',
+    source_files_count: '{count} Dateien',
+    speedtest_title: 'Geschwindigkeitstest',
+    speedtest_desc: 'Lädt Leerdaten vom Server, um die Download-Bandbreite zu messen. Hilft, eine passende Wiedergabequalität zu wählen.',
+    speedtest_current: 'Aktuelle Geschwindigkeit',
+    speedtest_downloaded: 'Heruntergeladen',
+    speedtest_elapsed: 'Verstrichene Zeit',
+    speedtest_recommend: 'Empfohlene Qualität',
+    speedtest_recommend_value: '{quality} ({mbs} MB/s)',
+    speedtest_size_label: 'Testgröße',
+    speedtest_start: 'Test starten',
+    speedtest_testing: 'Wird getestet…',
+    speedtest_retest: 'Erneut testen',
+    speedtest_failed: 'Fehlgeschlagen',
+    back_home: 'Zurück zur Startseite',
+    settings_title: 'Einstellungen',
+    settings_language_title: 'Sprache',
+    settings_sources_title: 'Videoquellen',
+    settings_sources_desc: 'Gib einen lokalen Ordnerpfad ein; der Server durchsucht ihn nach Videodateien.',
+    settings_folder_placeholder: 'z. B. /home/user/Videos',
+    settings_add: 'Hinzufügen',
+    settings_history_title: 'Wiedergabeverlauf',
+    settings_history_desc: 'Die Position jedes Videos wird gespeichert, sodass die Wiedergabe beim nächsten Mal fortgesetzt wird.',
+    settings_clear_history: 'Gesamten Verlauf löschen',
+    settings_hls_title: 'HLS-Transkodier-Cache',
+    settings_hls_desc: 'Segmentdateien, die während der Wiedergabe live erzeugt werden, gespeichert in <code>.hls/</code>. Beim Löschen werden laufende ffmpeg-Jobs gestoppt.',
+    settings_clear_hls: 'HLS-Transkodier-Cache löschen',
+    settings_formats_title: 'Unterstützte Formate',
+    confirm_clear_history: 'Gesamten Wiedergabeverlauf löschen?',
+    confirm_clear_hls: 'HLS-Transkodier-Cache löschen? Laufende Wiedergaben werden unterbrochen.',
+    toast_history_cleared: 'Wiedergabeverlauf gelöscht',
+    toast_hls_cleared: '{count} Cache-Einträge gelöscht',
+    toast_clear_failed: 'Löschen fehlgeschlagen',
+    toast_source_added: 'Quelle hinzugefügt, {count} Videos gefunden',
+    toast_add_failed: 'Hinzufügen fehlgeschlagen',
+    toast_source_removed: 'Quelle entfernt',
+  },
+};
+
+const LOCALE_NAMES = {
+  'zh-TW': '繁體中文',
+  'zh-CN': '简体中文',
+  'en': 'English',
+  'ja': '日本語',
+  'de': 'Deutsch',
+};
+
+function detectDefaultLocale() {
+  const stored = localStorage.getItem('locale');
+  if (stored && LOCALES[stored]) return stored;
+  const lang = (navigator.language || 'en').toLowerCase();
+  if (lang.startsWith('zh-tw') || lang.startsWith('zh-hant') || lang === 'zh-hk') return 'zh-TW';
+  if (lang.startsWith('zh')) return 'zh-CN';
+  if (lang.startsWith('ja')) return 'ja';
+  if (lang.startsWith('de')) return 'de';
+  return 'en';
+}
+
+let currentLocale = detectDefaultLocale();
+
+function t(key, params) {
+  const dict = LOCALES[currentLocale] || LOCALES.en;
+  let str = dict[key];
+  if (str === undefined) str = LOCALES.en[key];
+  if (str === undefined) return key;
+  if (params) {
+    for (const k in params) str = str.split('{' + k + '}').join(params[k]);
+  }
+  return str;
+}
+
+function setLocale(locale) {
+  if (!LOCALES[locale]) return;
+  currentLocale = locale;
+  localStorage.setItem('locale', locale);
+  document.documentElement.lang = locale;
+  document.title = t('app_title');
+  applyI18nToDom();
+  if (typeof rerender === 'function') rerender();
+}
+
+// Apply translations to every element marked with data-i18n / data-i18n-html /
+// data-i18n-attr. data-i18n-attr value is "attrName:key" or comma-separated
+// pairs (e.g. "placeholder:search_placeholder").
+function applyI18nToDom() {
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    el.textContent = t(el.dataset.i18n);
+  });
+  document.querySelectorAll('[data-i18n-html]').forEach(el => {
+    el.innerHTML = t(el.dataset.i18nHtml);
+  });
+  document.querySelectorAll('[data-i18n-attr]').forEach(el => {
+    el.dataset.i18nAttr.split(',').forEach(pair => {
+      const [attr, key] = pair.split(':').map(s => s.trim());
+      if (attr && key) el.setAttribute(attr, t(key));
+    });
+  });
+}
+
+let sources = [];
+let watchHistory = {};        // { [path]: { position, duration, completed, lastWatched } }
+let activeFilter = { type: 'all' };  // {type:'all'} | {type:'source',idx} | {type:'history'}
+let currentSourceIdx = -1;    // currently playing
+let currentVideoIdx = -1;
+let searchQuery = '';
+let progressTimer = null;     // setInterval handle for progress reporting
+let sidebarPicks = { items: [], total: 0 };  // random recommendations for current watch
+
+// ── API ──
+async function apiGet(path) { return (await fetch(path)).json(); }
+async function apiPost(path, body) {
+  return (await fetch(path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })).json();
+}
+async function apiDelete(path) { return (await fetch(path, { method: 'DELETE' })).json(); }
+
+// ── Routing ──
+function parseHash() {
+  const h = location.hash || '';
+  if (h.startsWith('#/watch')) {
+    const params = new URLSearchParams(h.split('?')[1] || '');
+    return { view: 'watch', s: parseInt(params.get('s')), v: parseInt(params.get('v')) };
+  }
+  if (h.startsWith('#/speedtest')) {
+    return { view: 'speedtest' };
+  }
+  return { view: 'home' };
+}
+
+function applyRoute() {
+  const r = parseHash();
+  if (r.view === 'watch' && Number.isFinite(r.s) && Number.isFinite(r.v)) {
+    showWatch(r.s, r.v);
+  } else if (r.view === 'speedtest') {
+    showSpeedTest();
+  } else {
+    showHome();
+  }
+}
+
+function goHome() { location.hash = '#/'; }
+function watchVideo(s, v) { location.hash = `#/watch?s=${s}&v=${v}`; }
+
+// ── Settings ──
+async function openSettings() {
+  await loadSources();
+  document.getElementById('settingsOverlay').classList.add('show');
+  document.getElementById('settingsPanel').classList.add('show');
+}
+function closeSettings() {
+  document.getElementById('settingsOverlay').classList.remove('show');
+  document.getElementById('settingsPanel').classList.remove('show');
+}
+
+async function loadSources() {
+  sources = await apiGet('/api/sources');
+  renderSettingsList();
+}
+
+async function loadHistory() {
+  try { watchHistory = await apiGet('/api/history') || {}; }
+  catch { watchHistory = {}; }
+}
+
+async function saveProgress(path, position, duration) {
+  if (!path) return;
+  try {
+    await apiPost('/api/history', { path, position, duration });
+  } catch {}
+}
+
+async function clearHistory() {
+  if (!confirm(t('confirm_clear_history'))) return;
+  await apiDelete('/api/history');
+  watchHistory = {};
+  rerender();
+  toast(t('toast_history_cleared'));
+}
+
+async function clearHlsCache() {
+  if (!confirm(t('confirm_clear_hls'))) return;
+  destroyHls();
+  try {
+    const res = await apiPost('/api/hls/clear', {});
+    toast(t('toast_hls_cleared', { count: res.removed || 0 }));
+  } catch {
+    toast(t('toast_clear_failed'));
+  }
+}
+
+async function addSource() {
+  const path = document.getElementById('folderPathInput').value.trim();
+  if (!path) return;
+  const res = await apiPost('/api/sources', { path });
+  if (res.ok) {
+    document.getElementById('folderPathInput').value = '';
+    await loadSources();
+    rerender();
+    toast(t('toast_source_added', { count: res.count }));
+  } else {
+    // Server error messages (e.g. "路徑不存在或不是資料夾") come from the
+    // backend and may not be translated; fall back to a generic key when
+    // the server provided none.
+    toast(res.error || t('toast_add_failed'));
+  }
+}
+
+async function removeSource(idx) {
+  await apiDelete(`/api/sources/${idx}`);
+  await loadSources();
+  if (activeFilter.type === 'source' && activeFilter.idx >= sources.length) {
+    activeFilter = { type: 'all' };
+  }
+  rerender();
+  toast(t('toast_source_removed'));
+}
+
+function renderSettingsList() {
+  const list = document.getElementById('settingsSourceList');
+  list.innerHTML = '';
+  sources.forEach((s, i) => {
+    const item = document.createElement('div');
+    item.className = 'source-item';
+    item.innerHTML = `
+      <div class="info">
+        <div class="name"></div>
+        <div class="path"></div>
+      </div>
+      <div class="count">${t('source_files_count', { count: s.files.length })}</div>
+      <button class="btn-remove" title="${t('tooltip_remove')}">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+          <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>
+        </svg>
+      </button>`;
+    item.querySelector('.name').textContent = s.name;
+    item.querySelector('.path').textContent = s.path;
+    item.querySelector('.btn-remove').onclick = () => removeSource(i);
+    list.appendChild(item);
+  });
+}
+
+// ── Flatten / filter videos ──
+function getVideos({ filter = { type: 'all' }, search = '', excludeKey = null } = {}) {
+  const out = [];
+  sources.forEach((s, si) => {
+    if (filter.type === 'source' && si !== filter.idx) return;
+    s.files.forEach((f, fi) => {
+      if (search && !f.name.toLowerCase().includes(search)) return;
+      const key = `${si}:${fi}`;
+      if (excludeKey && key === excludeKey) return;
+      if (filter.type === 'history' && !watchHistory[f.path]) return;
+      out.push({ ...f, sourceIdx: si, videoIdx: fi, sourceName: s.name });
+    });
+  });
+  if (filter.type === 'history') {
+    out.sort((a, b) => {
+      const ta = watchHistory[a.path]?.lastWatched || '';
+      const tb = watchHistory[b.path]?.lastWatched || '';
+      return tb.localeCompare(ta);
+    });
+  }
+  return out;
+}
+
+// ── Home view ──
+function showHome() {
+  document.getElementById('homeView').style.display = '';
+  document.getElementById('watchView').style.display = 'none';
+  document.getElementById('speedtestView').style.display = 'none';
+  stopProgressReporting();
+  destroyHls();
+  const wrap = document.getElementById('playerWrap');
+  wrap.innerHTML = '';
+  loadHistory().then(() => renderHome());
+  window.scrollTo(0, 0);
+}
+
+function renderChips() {
+  const bar = document.getElementById('chipsBar');
+  bar.innerHTML = '';
+  if (sources.length === 0) return;
+
+  const mkChip = (label, isActive, onClick) => {
+    const c = document.createElement('button');
+    c.className = 'chip' + (isActive ? ' active' : '');
+    c.textContent = label;
+    c.onclick = onClick;
+    bar.appendChild(c);
+  };
+
+  mkChip(t('chip_all'), activeFilter.type === 'all',
+    () => { activeFilter = { type: 'all' }; renderHome(); });
+  mkChip(t('chip_history'), activeFilter.type === 'history',
+    () => { activeFilter = { type: 'history' }; renderHome(); });
+  sources.forEach((s, i) => {
+    mkChip(s.name,
+      activeFilter.type === 'source' && activeFilter.idx === i,
+      () => { activeFilter = { type: 'source', idx: i }; renderHome(); });
+  });
+}
+
+function renderHome() {
+  renderChips();
+  const grid = document.getElementById('homeGrid');
+  const empty = document.getElementById('homeEmpty');
+
+  if (sources.length === 0) {
+    empty.style.display = '';
+    grid.style.display = 'none';
+    empty.querySelector('p').textContent = t('home_no_sources_title');
+    empty.querySelector('.hint').innerHTML = t('home_no_sources_hint');
+    return;
+  }
+  empty.style.display = 'none';
+  grid.style.display = '';
+
+  const videos = getVideos({ filter: activeFilter, search: searchQuery });
+  grid.innerHTML = '';
+
+  if (videos.length === 0 && activeFilter.type === 'history') {
+    grid.style.display = 'none';
+    empty.style.display = '';
+    empty.querySelector('p').textContent = t('home_no_history_title');
+    empty.querySelector('.hint').textContent = t('home_no_history_hint');
+    return;
+  }
+
+  videos.forEach(v => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.onclick = () => watchVideo(v.sourceIdx, v.videoIdx);
+    const thumbUrl = `/api/video/${v.sourceIdx}/${v.videoIdx}/thumb`;
+    card.innerHTML = `
+      <div class="card-thumb" data-thumb-url="${thumbUrl}">
+        <div class="placeholder">▶</div>
+        ${watchedBadgeHtml(v.path)}
+        <span class="duration"></span>
+        ${progressBarHtml(v.path)}
+      </div>
+      <div class="card-body">
+        <div class="card-avatar"></div>
+        <div class="card-info">
+          <div class="card-title"></div>
+          <div class="card-meta"></div>
+          <div class="card-meta"></div>
+        </div>
+      </div>`;
+    card.querySelector('.duration').textContent = durationLabel(v);
+    card.querySelector('.card-avatar').textContent = (v.sourceName || '?').charAt(0).toUpperCase();
+    card.querySelector('.card-title').textContent = v.name;
+    const metas = card.querySelectorAll('.card-meta');
+    metas[0].textContent = v.sourceName;
+    metas[1].textContent = formatSize(v.size);
+    grid.appendChild(card);
+  });
+
+  requestAnimationFrame(loadVisibleThumbs);
+}
+
+function watchedBadgeHtml(path) {
+  const h = watchHistory[path];
+  if (h && h.completed) return `<span class="watched-badge">${t('watched_badge')}</span>`;
+  return '';
+}
+
+function progressBarHtml(path) {
+  const h = watchHistory[path];
+  if (!h || h.completed || !h.duration || !h.position) return '';
+  const pct = Math.min(100, Math.max(0, (h.position / h.duration) * 100));
+  if (pct < 1) return '';
+  return `<div class="progress"><div style="width:${pct.toFixed(1)}%"></div></div>`;
+}
+
+function durationLabel(v) {
+  if (v.duration) return v.duration;
+  const h = watchHistory[v.path];
+  if (h && h.duration) return formatTime(h.duration);
+  return '';
+}
+
+// ── Watch view ──
+let currentHls = null;
+function stopProgressReporting() {
+  if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+}
+function destroyHls() {
+  if (currentHls) {
+    try { currentHls.destroy(); } catch (_) {}
+    currentHls = null;
+  }
+  stopDlMonitor();
+  const picker = document.getElementById('qualityPicker');
+  if (picker) picker.innerHTML = '';
+}
+
+// ── Download speed monitor (HLS segments) ──
+let dlObserver = null;
+let dlSpeedEl = null;
+let dlSamples = [];
+const DL_SAMPLE_WINDOW = 5;
+
+function formatBps(bps) {
+  if (!bps || !isFinite(bps)) return '–';
+  if (bps < 1024) return bps.toFixed(0) + ' B/s';
+  if (bps < 1024 * 1024) return (bps / 1024).toFixed(0) + ' KB/s';
+  if (bps < 1024 * 1024 * 1024) return (bps / (1024 * 1024)).toFixed(1) + ' MB/s';
+  return (bps / (1024 * 1024 * 1024)).toFixed(2) + ' GB/s';
+}
+
+function addDlSample(bytes, durMs) {
+  if (bytes <= 0 || durMs <= 0) return;
+  const bps = bytes / (durMs / 1000);
+  dlSamples.push(bps);
+  if (dlSamples.length > DL_SAMPLE_WINDOW) dlSamples.shift();
+  const avg = dlSamples.reduce((a, b) => a + b, 0) / dlSamples.length;
+  if (dlSpeedEl) dlSpeedEl.textContent = `↓ ${formatBps(avg)}`;
+}
+
+function startDlMonitor(sourceIdx, videoIdx) {
+  stopDlMonitor();
+  dlSamples = [];
+  dlSpeedEl = document.getElementById('dlSpeed');
+  if (dlSpeedEl) dlSpeedEl.textContent = '↓ –';
+
+  if (!window.PerformanceObserver) return;
+
+  // Path includes a quality subdir now: /hls/<s>/<v>/<quality>/seg_NNNNN.ts
+  const segRe = new RegExp(`/hls/${sourceIdx}/${videoIdx}/[^/]+/seg_\\d+\\.ts(?:\\?|$)`);
+  const process = entries => {
+    for (const e of entries) {
+      if (!segRe.test(e.name)) continue;
+      const bytes = e.transferSize || e.encodedBodySize || e.decodedBodySize || 0;
+      let durMs = e.responseEnd - e.responseStart;
+      if (durMs <= 0) durMs = e.duration;
+      addDlSample(bytes, durMs);
+    }
+  };
+
+  dlObserver = new PerformanceObserver(list => process(list.getEntries()));
+  try { dlObserver.observe({ type: 'resource', buffered: true }); }
+  catch { dlObserver.observe({ entryTypes: ['resource'] }); }
+}
+
+// ── Speed Test view ──
+let speedTestAbort = null;
+
+function showSpeedTest() {
+  document.getElementById('homeView').style.display = 'none';
+  document.getElementById('watchView').style.display = 'none';
+  document.getElementById('speedtestView').style.display = '';
+  stopProgressReporting();
+  destroyHls();
+  // Reset UI
+  document.getElementById('stCurrent').textContent = '–';
+  document.getElementById('stResult').innerHTML = '– <span class="unit">Mbps</span>';
+  document.getElementById('stDownloaded').textContent = '0 MB';
+  document.getElementById('stElapsed').textContent = '0.0 s';
+  document.getElementById('stRecommend').textContent = '–';
+  document.getElementById('stBar').style.width = '0%';
+  document.getElementById('stRunBtn').disabled = false;
+  window.scrollTo(0, 0);
+}
+
+function recommendQuality(mbps) {
+  if (mbps >= 6) return '1080p';
+  if (mbps >= 3.5) return '720p';
+  if (mbps >= 1.8) return '480p';
+  return '360p';
+}
+
+async function runSpeedTest() {
+  if (speedTestAbort) {
+    try { speedTestAbort.abort(); } catch {}
+    speedTestAbort = null;
+  }
+  const sizeMB = parseInt(document.getElementById('stSize').value, 10) || 25;
+  const btn = document.getElementById('stRunBtn');
+  const curEl = document.getElementById('stCurrent');
+  const resEl = document.getElementById('stResult');
+  const dlEl = document.getElementById('stDownloaded');
+  const elEl = document.getElementById('stElapsed');
+  const recEl = document.getElementById('stRecommend');
+  const bar = document.getElementById('stBar');
+
+  btn.disabled = true;
+  btn.textContent = t('speedtest_testing');
+  speedTestAbort = new AbortController();
+
+  const totalBytes = sizeMB * 1024 * 1024;
+  const start = performance.now();
+  let received = 0;
+  let lastTick = start;
+  let lastBytes = 0;
+
+  try {
+    const resp = await fetch(`/api/speedtest?size=${sizeMB}&t=${Date.now()}`, {
+      signal: speedTestAbort.signal,
+      cache: 'no-store',
+    });
+    if (!resp.ok || !resp.body) throw new Error('HTTP ' + resp.status);
+    const reader = resp.body.getReader();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      received += value.length;
+      const now = performance.now();
+      if (now - lastTick >= 200) {
+        const instBps = (received - lastBytes) / ((now - lastTick) / 1000);
+        curEl.textContent = formatBps(instBps);
+        bar.style.width = Math.min(100, (received / totalBytes) * 100).toFixed(1) + '%';
+        dlEl.textContent = (received / 1024 / 1024).toFixed(1) + ' MB';
+        elEl.textContent = ((now - start) / 1000).toFixed(1) + ' s';
+        lastTick = now;
+        lastBytes = received;
+      }
+    }
+    const end = performance.now();
+    const durSec = (end - start) / 1000;
+    const bps = received / durSec;
+    const mbps = (bps * 8) / 1_000_000;
+    curEl.textContent = formatBps(bps);
+    bar.style.width = '100%';
+    dlEl.textContent = (received / 1024 / 1024).toFixed(1) + ' MB';
+    elEl.textContent = durSec.toFixed(1) + ' s';
+    resEl.innerHTML = mbps.toFixed(1) + ' <span class="unit">Mbps</span>';
+    recEl.textContent = t('speedtest_recommend_value', {
+      quality: recommendQuality(mbps),
+      mbs: (bps / 1024 / 1024).toFixed(2),
+    });
+  } catch (err) {
+    resEl.innerHTML = t('speedtest_failed') + ' <span class="unit">' + (err.message || err) + '</span>';
+  } finally {
+    speedTestAbort = null;
+    btn.disabled = false;
+    btn.textContent = t('speedtest_retest');
+  }
+}
+
+function renderQualityPicker(qualities, activeQuality, onClick) {
+  const picker = document.getElementById('qualityPicker');
+  if (!picker) return;
+  picker.innerHTML = '';
+  if (!qualities || qualities.length === 0) return;
+  qualities.forEach((q, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'quality-btn' + (q === activeQuality ? ' active' : '');
+    btn.textContent = q;
+    btn.onclick = () => onClick(q, i);
+    picker.appendChild(btn);
+  });
+}
+
+function stopDlMonitor() {
+  if (dlObserver) {
+    try { dlObserver.disconnect(); } catch {}
+    dlObserver = null;
+  }
+  dlSamples = [];
+  dlSpeedEl = null;
+}
+
+async function showWatch(sourceIdx, videoIdx) {
+  if (sources.length === 0) await loadSources();
+  if (!sources[sourceIdx] || !sources[sourceIdx].files[videoIdx]) {
+    goHome();
+    return;
+  }
+  document.getElementById('homeView').style.display = 'none';
+  document.getElementById('watchView').style.display = '';
+  document.getElementById('speedtestView').style.display = 'none';
+
+  currentSourceIdx = sourceIdx;
+  currentVideoIdx = videoIdx;
+  const source = sources[sourceIdx];
+  const v = source.files[videoIdx];
+
+  stopProgressReporting();
+  destroyHls();
+  const wrap = document.getElementById('playerWrap');
+  wrap.innerHTML = '';
+  const videoEl = document.createElement('video');
+  videoEl.controls = true;
+  videoEl.autoplay = false;
+  videoEl.playsInline = true;
+  wrap.appendChild(videoEl);
+
+  startDlMonitor(sourceIdx, videoIdx);
+
+  // Kick off HLS transcode and attach
+  apiPost(`/api/play/${sourceIdx}/${videoIdx}`, {}).then(res => {
+    if (currentSourceIdx !== sourceIdx || currentVideoIdx !== videoIdx) return;
+    if (!res || !res.key) return;
+    const hlsUrl = `/hls/${sourceIdx}/${videoIdx}/master.m3u8`;
+    const qualities = res.qualities || [];
+    const defaultQuality = res.default_quality || qualities[1] || qualities[0] || '';
+
+    if (window.Hls && Hls.isSupported()) {
+      // hls.js path (Chrome/Firefox/Edge/Android/iPadOS Safari with MSE)
+      const hls = new Hls({
+        autoStartLoad: true,
+        // Segments are transcoded on demand; a freshly-selected quality needs
+        // an ffmpeg cold start (launch + seek + first-segment encode). Give
+        // fragment loads room before hls.js errors and tears the level down.
+        fragLoadingTimeOut: 60000,
+        manifestLoadingTimeOut: 30000,
+        levelLoadingTimeOut: 30000,
+      });
+      hls.loadSource(hlsUrl);
+      hls.attachMedia(videoEl);
+      currentHls = hls;
+      const switchLevel = (q) => {
+        const idx = (hls.levels || []).findIndex(l => (l.height + 'p') === q);
+        // nextLevel switches at the next segment boundary WITHOUT flushing the
+        // buffer, so playback keeps going while the new quality's transcode
+        // warms up. currentLevel would flush + stall on every switch. ABR
+        // stays off (we never assign -1), which is required here — each ABR
+        // switch would restart ffmpeg.
+        if (idx >= 0) hls.nextLevel = idx;
+      };
+      renderQualityPicker(qualities, defaultQuality, switchLevel);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        const startIdx = qualities.indexOf(defaultQuality);
+        hls.currentLevel = startIdx >= 0 ? startIdx : 0;
+      });
+      hls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
+        const lvl = (hls.levels || [])[data.level];
+        const active = lvl && lvl.height ? lvl.height + 'p' : defaultQuality;
+        renderQualityPicker(qualities, active, switchLevel);
+      });
+      hls.on(Hls.Events.FRAG_LOADED, (_event, data) => {
+        const s = data && data.frag && data.frag.stats;
+        if (!s) return;
+        const bytes = s.total || s.loaded || 0;
+        const loading = s.loading || {};
+        const start = loading.first || loading.start || 0;
+        const end = loading.end || 0;
+        addDlSample(bytes, end - start);
+      });
+    } else if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
+      // Native HLS path (iPhone Safari) — switch quality by reloading the
+      // specific rendition's playlist, preserving playback position.
+      let activeQ = defaultQuality;
+      const switchNative = (q) => {
+        if (q === activeQ) return;
+        activeQ = q;
+        const pos = videoEl.currentTime || 0;
+        const wasPlaying = !videoEl.paused;
+        videoEl.src = `/hls/${sourceIdx}/${videoIdx}/${q}/index.m3u8`;
+        videoEl.addEventListener('loadedmetadata', () => {
+          if (pos > 0) videoEl.currentTime = pos;
+          if (wasPlaying) videoEl.play().catch(() => {});
+        }, { once: true });
+        renderQualityPicker(qualities, activeQ, switchNative);
+      };
+      videoEl.src = `/hls/${sourceIdx}/${videoIdx}/${activeQ}/index.m3u8`;
+      renderQualityPicker(qualities, activeQ, switchNative);
+    } else {
+      videoEl.src = `/stream?path=${encodeURIComponent(v.path)}`;
+      renderQualityPicker([], '', () => {});
+    }
+  }).catch(() => {
+    videoEl.src = `/stream?path=${encodeURIComponent(v.path)}`;
+  });
+
+  // Resume from last position (skip if completed or near end)
+  const saved = watchHistory[v.path];
+  videoEl.addEventListener('loadedmetadata', () => {
+    if (!saved) return;
+    const dur = videoEl.duration || saved.duration || 0;
+    if (saved.completed) return;
+    if (saved.position > 5 && (!dur || saved.position < dur - 5)) {
+      videoEl.currentTime = saved.position;
+    }
+  }, { once: true });
+
+  // Periodic progress reporting (every 5s while playing)
+  progressTimer = setInterval(() => {
+    if (videoEl.paused || videoEl.ended) return;
+    if (!videoEl.duration || !isFinite(videoEl.duration)) return;
+    saveProgress(v.path, videoEl.currentTime, videoEl.duration);
+    watchHistory[v.path] = {
+      position: videoEl.currentTime,
+      duration: videoEl.duration,
+      completed: false,
+      lastWatched: new Date().toISOString(),
+    };
+  }, 5000);
+
+  // Save on pause + ended
+  videoEl.addEventListener('pause', () => {
+    if (videoEl.duration && isFinite(videoEl.duration)) {
+      saveProgress(v.path, videoEl.currentTime, videoEl.duration);
+    }
+  });
+  videoEl.addEventListener('ended', () => {
+    saveProgress(v.path, videoEl.duration, videoEl.duration);
+    watchHistory[v.path] = {
+      position: videoEl.duration,
+      duration: videoEl.duration,
+      completed: true,
+      lastWatched: new Date().toISOString(),
+    };
+  });
+
+  document.getElementById('videoTitle').textContent = v.name;
+  document.getElementById('videoStats').textContent = formatSize(v.size);
+
+  apiGet(`/api/video/${sourceIdx}/${videoIdx}/duration`).then(res => {
+    v.duration = formatTime(res.duration);
+    if (currentSourceIdx === sourceIdx && currentVideoIdx === videoIdx) {
+      document.getElementById('videoStats').textContent = t('watch_video_meta', {
+        duration: v.duration,
+        size: formatSize(v.size),
+      });
+    }
+  }).catch(() => {});
+
+  document.getElementById('sourceName').textContent = source.name;
+  document.getElementById('sourcePath').textContent = source.path;
+  document.getElementById('sourceFileCount').textContent =
+    t('watch_source_total', { count: source.files.length });
+
+  pickSidebarVideos();
+  renderSidebar();
+  window.scrollTo(0, 0);
+}
+
+function pickSidebarVideos() {
+  const excludeKey = `${currentSourceIdx}:${currentVideoIdx}`;
+  const all = getVideos({ excludeKey });
+  // Fisher-Yates partial shuffle: pick 5 random items
+  const n = Math.min(5, all.length);
+  for (let i = 0; i < n; i++) {
+    const j = i + Math.floor(Math.random() * (all.length - i));
+    [all[i], all[j]] = [all[j], all[i]];
+  }
+  sidebarPicks = { items: all.slice(0, n), total: all.length };
+}
+
+function renderSidebar() {
+  const list = document.getElementById('sidebarList');
+  const count = document.getElementById('sidebarCount');
+  const videos = sidebarPicks.items || [];
+  const total = sidebarPicks.total || 0;
+  count.textContent = t('watch_sidebar_count', { shown: videos.length, total });
+  list.innerHTML = '';
+  videos.forEach(v => {
+    const card = document.createElement('div');
+    card.className = 'sidebar-card';
+    card.onclick = () => watchVideo(v.sourceIdx, v.videoIdx);
+    const thumbUrl = `/api/video/${v.sourceIdx}/${v.videoIdx}/thumb`;
+    card.innerHTML = `
+      <div class="sidebar-thumb" data-thumb-url="${thumbUrl}">
+        <div class="placeholder">▶</div>
+        ${watchedBadgeHtml(v.path)}
+        <span class="duration"></span>
+        ${progressBarHtml(v.path)}
+      </div>
+      <div class="sidebar-info">
+        <div class="title"></div>
+        <div class="meta source"></div>
+        <div class="meta size"></div>
+      </div>`;
+    card.querySelector('.duration').textContent = durationLabel(v);
+    card.querySelector('.title').textContent = v.name;
+    card.querySelector('.source').textContent = v.sourceName;
+    card.querySelector('.size').textContent = formatSize(v.size);
+    list.appendChild(card);
+  });
+
+  requestAnimationFrame(loadVisibleThumbs);
+}
+
+function rerender() {
+  const r = parseHash();
+  if (r.view === 'watch') renderSidebar();
+  else renderHome();
+}
+
+function nextVideo() {
+  if (currentSourceIdx < 0) return;
+  const source = sources[currentSourceIdx];
+  if (!source) return;
+  const next = (currentVideoIdx + 1) % source.files.length;
+  watchVideo(currentSourceIdx, next);
+}
+
+function prevVideo() {
+  if (currentSourceIdx < 0) return;
+  const source = sources[currentSourceIdx];
+  if (!source) return;
+  const prev = (currentVideoIdx - 1 + source.files.length) % source.files.length;
+  watchVideo(currentSourceIdx, prev);
+}
+
+function togglePlay() {
+  const v = document.querySelector('#playerWrap video');
+  if (!v) return;
+  if (v.paused) v.play(); else v.pause();
+}
+
+function toggleFullscreen() {
+  const wrap = document.getElementById('playerWrap');
+  if (document.fullscreenElement) document.exitFullscreen();
+  else wrap.requestFullscreen?.();
+}
+
+// ── Lazy thumbnail loading (scroll-based) ──
+let thumbLoadTimer = null;
+
+function loadVisibleThumbs() {
+  const thumbs = document.querySelectorAll('[data-thumb-url]:not([data-loaded])');
+  thumbs.forEach(thumb => {
+    const r = thumb.getBoundingClientRect();
+    if (r.bottom > -200 && r.top < window.innerHeight + 200) {
+      thumb.dataset.loaded = '1';
+      const src = thumb.dataset.thumbUrl;
+      const img = document.createElement('img');
+      img.alt = '';
+      img.src = src;
+      img.onload = () => {
+        const pl = thumb.querySelector('.placeholder');
+        if (pl) pl.style.display = 'none';
+      };
+      img.onerror = () => {
+        const pl = thumb.querySelector('.placeholder');
+        if (pl) pl.style.display = '';
+      };
+      thumb.appendChild(img);
+    }
+  });
+}
+
+function scheduleThumbLoad() {
+  if (thumbLoadTimer) clearTimeout(thumbLoadTimer);
+  loadVisibleThumbs();
+  thumbLoadTimer = setTimeout(loadVisibleThumbs, 200);
+}
+
+window.addEventListener('scroll', scheduleThumbLoad, { passive: true });
+window.addEventListener('resize', scheduleThumbLoad, { passive: true });
+
+// ── Search ──
+function doSearch() {
+  searchQuery = document.getElementById('searchInput').value.trim().toLowerCase();
+  if (parseHash().view !== 'home') goHome();
+  else renderHome();
+}
+
+// ── Keyboard ──
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'Escape') closeSettings();
+  if (parseHash().view !== 'watch') return;
+  if (e.key === 'ArrowRight') nextVideo();
+  if (e.key === 'ArrowLeft') prevVideo();
+  if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+  if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+});
+
+// ── Toast ──
+function toast(msg) {
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 3000);
+}
+
+// ── Helpers ──
+function formatTime(sec) {
+  if (!sec || !isFinite(sec)) return '0:00';
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = Math.floor(sec % 60);
+  if (h > 0) return `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  return `${m}:${String(s).padStart(2,'0')}`;
+}
+
+function formatSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024*1024) return (bytes/1024).toFixed(0) + ' KB';
+  if (bytes < 1024*1024*1024) return (bytes/(1024*1024)).toFixed(1) + ' MB';
+  return (bytes/(1024*1024*1024)).toFixed(1) + ' GB';
+}
+
+window.addEventListener('hashchange', applyRoute);
+
+// ── Init ──
+function initI18n() {
+  document.documentElement.lang = currentLocale;
+  // Populate the <select> in the settings panel with one option per locale.
+  const sel = document.getElementById('langSelect');
+  if (sel) {
+    sel.innerHTML = '';
+    for (const code in LOCALES) {
+      const opt = document.createElement('option');
+      opt.value = code;
+      opt.textContent = LOCALE_NAMES[code];
+      if (code === currentLocale) opt.selected = true;
+      sel.appendChild(opt);
+    }
+  }
+  applyI18nToDom();
+}
+
+initI18n();
+Promise.all([loadSources(), loadHistory()]).then(() => applyRoute());
+</script>
+</body>
+</html>
