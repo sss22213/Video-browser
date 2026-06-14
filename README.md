@@ -92,6 +92,24 @@ sudo docker exec video-browser ls /dev/nvidia0 /dev/nvidia-uvm /dev/nvidiactl
 
 While a video is playing, `nvidia-smi dmon -s u` should show `enc` and `dec` > 0.
 
+## Sidebar thumbnail loading
+
+When you open a video, the "more videos" sidebar renders its cards immediately
+but **defers loading the thumbnail images until the player's first HLS fragment
+has finished downloading** (the ffmpeg cold start plus the first MB-sized
+`.ts`). The thumbnail requests are also marked `fetchpriority="low"`. Together
+this keeps the sidebar's small image requests from competing with the player's
+startup burst for the browser's limited per-host connections — which is what
+made the recommended videos appear to "lag in" right after entering a video.
+A 3 s fallback timer loads the thumbnails anyway on the native-HLS / raw-stream
+playback paths (which emit no `FRAG_LOADED` event).
+
+> **Remote viewing over a constrained link?** The repo also ships a `Caddyfile`
+> (not wired into `docker-compose.yml`). On a slow/high-latency remote
+> connection, the HTTP/1.1 6-connections-per-host limit is a bigger factor; you
+> can front the app with a Caddy container using that file to get HTTP/2
+> multiplexing. It's unnecessary on a LAN.
+
 ## Configuration
 
 Defaults are at the top of [server.py](server.py):

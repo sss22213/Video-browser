@@ -1,0 +1,45 @@
+# Caddy reverse proxy — terminates TLS + HTTP/2 (and HTTP/3) for the Flask app.
+#
+# Why this exists: the browser opens at most ~6 concurrent connections per host
+# over HTTP/1.1 (werkzeug dev server speaks 1.1 only). When you enter a video,
+# hls.js floods those connections with MB-sized .ts segments, and the small
+# (~8 KB) sidebar thumbnail requests get stuck behind them -> the recommended
+# videos "lag" in on a remote link. HTTP/2 multiplexes every request over a
+# SINGLE connection, so thumbnails interleave with segments instead of queueing
+# behind them. Browsers require TLS for HTTP/2, hence the cert below.
+
+{
+	# We only define an HTTPS site; don't let Caddy bind :80 for redirects.
+	auto_https disable_redirects
+}
+
+# Listen on 9443 for every hostname/IP. `tls internal` makes Caddy issue a
+# self-signed cert from its own local CA (no domain / ACME needed — this is
+# reached by raw IP). The browser shows a one-time "not trusted" warning;
+# click through and HTTP/2 is negotiated via ALPN regardless. To remove the
+# warning, trust Caddy's root CA (see README).
+:9443 {
+	tls internal
+
+	# Compress only text-like payloads (HTML/JS app shell, the JSON video-list
+	# API — which can be hundreds of KB for a large library — and m3u8
+	# playlists). Never gzip the .ts segments or .jpg thumbnails: they're
+	# already compressed, so it would just burn CPU. Each `header Content-Type`
+	# line is a prefix match (trailing `*`), OR'd together.
+	encode zstd gzip {
+		match {
+			header Content-Type text/*
+			header Content-Type application/json*
+			header Content-Type application/javascript*
+			header Content-Type application/xml*
+			header Content-Type application/vnd.apple.mpegurl*
+		}
+	}
+
+	# flush_interval -1 disables proxy response buffering so streaming
+	# endpoints (/api/speedtest, progressive segment delivery) flush
+	# immediately instead of being buffered by Caddy.
+	reverse_proxy video-browser:9880 {
+		flush_interval -1
+	}
+}

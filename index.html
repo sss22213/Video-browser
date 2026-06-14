@@ -903,6 +903,16 @@ let currentVideoIdx = -1;
 let searchQuery = '';
 let progressTimer = null;     // setInterval handle for progress reporting
 let sidebarPicks = { items: [], total: 0 };  // random recommendations for current watch
+// Sidebar thumbnails are deferred until the player's first HLS fragment has
+// finished loading, so their requests don't compete with the initial segment
+// burst (ffmpeg cold start + the first MB-sized .ts) for the browser's limited
+// per-host connections/bandwidth — that contention is why the recommended
+// videos appeared to "lag in" right after entering a video. firstFragLoaded
+// gates the load; sidebarThumbDeferTimer is the fallback for playback paths
+// that emit no hls.js FRAG_LOADED event (native HLS / raw stream) or if loading
+// stalls.
+let firstFragLoaded = false;
+let sidebarThumbDeferTimer = null;
 
 // ── API ──
 async function apiGet(path) { return (await fetch(path)).json(); }
@@ -1376,6 +1386,9 @@ async function showWatch(sourceIdx, videoIdx) {
 
   stopProgressReporting();
   destroyHls();
+  // New video: re-arm the sidebar-thumbnail deferral (see firstFragLoaded).
+  firstFragLoaded = false;
+  if (sidebarThumbDeferTimer) { clearTimeout(sidebarThumbDeferTimer); sidebarThumbDeferTimer = null; }
   const wrap = document.getElementById('playerWrap');
   wrap.innerHTML = '';
   const videoEl = document.createElement('video');
@@ -1428,6 +1441,14 @@ async function showWatch(sourceIdx, videoIdx) {
         renderQualityPicker(qualities, active, switchLevel);
       });
       hls.on(Hls.Events.FRAG_LOADED, (_event, data) => {
+        // First fragment is down (cold start + initial .ts complete) — now it's
+        // safe to fetch the deferred sidebar thumbnails without starving the
+        // player's startup. Releases the deferral set up in renderSidebar().
+        if (!firstFragLoaded) {
+          firstFragLoaded = true;
+          if (sidebarThumbDeferTimer) { clearTimeout(sidebarThumbDeferTimer); sidebarThumbDeferTimer = null; }
+          loadVisibleThumbs();
+        }
         const s = data && data.frag && data.frag.stats;
         if (!s) return;
         const bytes = s.total || s.loaded || 0;
@@ -1568,7 +1589,24 @@ function renderSidebar() {
     list.appendChild(card);
   });
 
-  requestAnimationFrame(loadVisibleThumbs);
+  scheduleSidebarThumbs();
+}
+
+// Load the sidebar thumbnails, but not until the player's startup burst is out
+// of the way (see firstFragLoaded). If the first fragment is already loaded
+// (e.g. a re-render mid-playback), load right away; otherwise FRAG_LOADED will
+// release them, with a timer fallback for the native/raw playback paths.
+function scheduleSidebarThumbs() {
+  if (firstFragLoaded) {
+    requestAnimationFrame(loadVisibleThumbs);
+    return;
+  }
+  if (sidebarThumbDeferTimer) clearTimeout(sidebarThumbDeferTimer);
+  sidebarThumbDeferTimer = setTimeout(() => {
+    sidebarThumbDeferTimer = null;
+    firstFragLoaded = true;
+    loadVisibleThumbs();
+  }, 3000);
 }
 
 function rerender() {
@@ -1617,6 +1655,9 @@ function loadVisibleThumbs() {
       const src = thumb.dataset.thumbUrl;
       const img = document.createElement('img');
       img.alt = '';
+      // Sidebar (recommended) thumbnails are non-critical: hint the browser to
+      // fetch them behind the video media so they never delay segment loads.
+      if (thumb.classList.contains('sidebar-thumb')) img.fetchPriority = 'low';
       img.src = src;
       img.onload = () => {
         const pl = thumb.querySelector('.placeholder');
