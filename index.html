@@ -192,6 +192,7 @@
   }
   .btn-action:hover { background: var(--bg-hover); }
   .btn-action svg { width: 20px; height: 20px; fill: currentColor; }
+  .btn-action.liked { color: #3ea6ff; }
 
   .source-info {
     display: flex; align-items: center; gap: 12px; margin: 16px 0;
@@ -411,7 +412,7 @@
 <!-- Watch view -->
 <div id="watchView" class="watch" style="display:none;">
   <div class="primary">
-    <div class="player-wrap" id="playerWrap" onclick="togglePlay()"></div>
+    <div class="player-wrap" id="playerWrap"></div>
 
     <h1 class="video-title" id="videoTitle"></h1>
 
@@ -422,6 +423,10 @@
         <div class="quality-picker" id="qualityPicker"></div>
       </div>
       <div class="video-actions">
+        <button class="btn-action" id="likeBtn" onclick="toggleLikeCurrent()" aria-pressed="false">
+          <svg viewBox="0 0 24 24"><path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"/></svg>
+          <span class="like-label">喜歡</span>
+        </button>
         <button class="btn-action" onclick="prevVideo()">
           <svg viewBox="0 0 24 24"><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
           <span data-i18n="watch_prev">上一個</span>
@@ -527,6 +532,11 @@
 
   <div class="source-list" id="settingsSourceList"></div>
 
+  <button onclick="rescanAll()" id="rescanAllBtn" data-i18n="settings_rescan"
+    style="margin-top:12px;padding:10px 16px;border-radius:8px;border:1px solid var(--border);background:var(--bg-tertiary);color:var(--text-primary);font-size:14px;cursor:pointer;">
+    重新掃描所有資料夾
+  </button>
+
   <div style="margin-top:24px;padding-top:16px;border-top:1px solid var(--border);">
     <h3 style="margin-bottom:8px;font-size:15px;" data-i18n="settings_history_title">觀看紀錄</h3>
     <p style="font-size:13px;color:var(--text-secondary);margin-bottom:12px;" data-i18n="settings_history_desc">會記錄每部影片的播放位置，下次開啟自動接續。</p>
@@ -597,6 +607,18 @@ const LOCALES = {
     settings_sources_desc: '輸入本機資料夾路徑，系統會自動掃描其中的影片檔案。',
     settings_folder_placeholder: '例: /home/user/Videos',
     settings_add: '新增',
+    settings_rescan: '重新掃描所有資料夾',
+    settings_rescanning: '掃描中…',
+    toast_rescan_done: '已重新掃描，共找到 {count} 個影片',
+    toast_rescan_failed: '重新掃描失敗',
+    chip_liked: '喜歡的影片',
+    watch_like: '喜歡',
+    watch_liked: '已喜歡',
+    toast_liked: '已加入喜歡的影片',
+    toast_unliked: '已從喜歡移除',
+    toast_like_failed: '操作失敗，請稍後再試',
+    home_no_liked_title: '還沒有喜歡的影片',
+    home_no_liked_hint: '在影片播放頁點「喜歡」即可加入這裡',
     settings_history_title: '觀看紀錄',
     settings_history_desc: '會記錄每部影片的播放位置，下次開啟自動接續。',
     settings_clear_history: '清除所有觀看紀錄',
@@ -652,6 +674,18 @@ const LOCALES = {
     settings_sources_desc: '输入本机文件夹路径，系统会自动扫描其中的影片文件。',
     settings_folder_placeholder: '例: /home/user/Videos',
     settings_add: '添加',
+    settings_rescan: '重新扫描所有文件夹',
+    settings_rescanning: '扫描中…',
+    toast_rescan_done: '已重新扫描，共找到 {count} 个影片',
+    toast_rescan_failed: '重新扫描失败',
+    chip_liked: '喜欢的影片',
+    watch_like: '喜欢',
+    watch_liked: '已喜欢',
+    toast_liked: '已加入喜欢的影片',
+    toast_unliked: '已从喜欢移除',
+    toast_like_failed: '操作失败，请稍后再试',
+    home_no_liked_title: '还没有喜欢的影片',
+    home_no_liked_hint: '在影片播放页点「喜欢」即可加入这里',
     settings_history_title: '观看记录',
     settings_history_desc: '会记录每部影片的播放位置，下次打开自动续播。',
     settings_clear_history: '清除所有观看记录',
@@ -707,6 +741,18 @@ const LOCALES = {
     settings_sources_desc: 'Enter a local folder path; the server will scan it for video files.',
     settings_folder_placeholder: 'e.g. /home/user/Videos',
     settings_add: 'Add',
+    settings_rescan: 'Rescan all folders',
+    settings_rescanning: 'Scanning…',
+    toast_rescan_done: 'Rescanned — {count} videos found',
+    toast_rescan_failed: 'Rescan failed',
+    chip_liked: 'Liked',
+    watch_like: 'Like',
+    watch_liked: 'Liked',
+    toast_liked: 'Added to liked videos',
+    toast_unliked: 'Removed from liked videos',
+    toast_like_failed: 'Action failed, please try again',
+    home_no_liked_title: 'No liked videos yet',
+    home_no_liked_hint: 'Tap “Like” on a video to add it here',
     settings_history_title: 'Watch history',
     settings_history_desc: 'The position of each video is saved so playback resumes next time.',
     settings_clear_history: 'Clear all watch history',
@@ -762,6 +808,18 @@ const LOCALES = {
     settings_sources_desc: 'ローカルフォルダのパスを入力すると、その中の動画ファイルを自動的にスキャンします。',
     settings_folder_placeholder: '例: /home/user/Videos',
     settings_add: '追加',
+    settings_rescan: 'すべてのフォルダを再スキャン',
+    settings_rescanning: 'スキャン中…',
+    toast_rescan_done: '再スキャン完了 — {count} 本の動画が見つかりました',
+    toast_rescan_failed: '再スキャンに失敗しました',
+    chip_liked: '高く評価した動画',
+    watch_like: '高評価',
+    watch_liked: '高評価済み',
+    toast_liked: '高く評価した動画に追加しました',
+    toast_unliked: '高評価を取り消しました',
+    toast_like_failed: '操作に失敗しました。もう一度お試しください',
+    home_no_liked_title: '高く評価した動画はまだありません',
+    home_no_liked_hint: '動画の再生ページで「高評価」をタップすると追加されます',
     settings_history_title: '視聴履歴',
     settings_history_desc: '各動画の再生位置を保存し、次回開いたときに自動的に続きから再生します。',
     settings_clear_history: '視聴履歴をすべて削除',
@@ -817,6 +875,18 @@ const LOCALES = {
     settings_sources_desc: 'Gib einen lokalen Ordnerpfad ein; der Server durchsucht ihn nach Videodateien.',
     settings_folder_placeholder: 'z. B. /home/user/Videos',
     settings_add: 'Hinzufügen',
+    settings_rescan: 'Alle Ordner neu scannen',
+    settings_rescanning: 'Wird gescannt…',
+    toast_rescan_done: 'Neu gescannt — {count} Videos gefunden',
+    toast_rescan_failed: 'Neuscan fehlgeschlagen',
+    chip_liked: 'Gefällt mir',
+    watch_like: 'Gefällt mir',
+    watch_liked: 'Gefällt mir ✓',
+    toast_liked: 'Zu „Gefällt mir“ hinzugefügt',
+    toast_unliked: 'Aus „Gefällt mir“ entfernt',
+    toast_like_failed: 'Aktion fehlgeschlagen, bitte erneut versuchen',
+    home_no_liked_title: 'Noch keine Videos mit „Gefällt mir“',
+    home_no_liked_hint: 'Tippe bei einem Video auf „Gefällt mir“, um es hier hinzuzufügen',
     settings_history_title: 'Wiedergabeverlauf',
     settings_history_desc: 'Die Position jedes Videos wird gespeichert, sodass die Wiedergabe beim nächsten Mal fortgesetzt wird.',
     settings_clear_history: 'Gesamten Verlauf löschen',
@@ -897,6 +967,7 @@ function applyI18nToDom() {
 
 let sources = [];
 let watchHistory = {};        // { [path]: { position, duration, completed, lastWatched } }
+let likes = {};               // { [path]: likedAt ISO string } — persisted server-side
 let activeFilter = { type: 'all' };  // {type:'all'} | {type:'source',idx} | {type:'history'}
 let currentSourceIdx = -1;    // currently playing
 let currentVideoIdx = -1;
@@ -952,10 +1023,17 @@ function goHome() { location.hash = '#/'; }
 function watchVideo(s, v) { location.hash = `#/watch?s=${s}&v=${v}`; }
 
 // ── Settings ──
-async function openSettings() {
-  await loadSources();
+function openSettings() {
+  // Open instantly and render from the in-memory `sources` cache so the panel
+  // never hangs. Previously this awaited /api/sources before showing, which
+  // could queue behind in-flight thumbnail <img> requests that saturate the
+  // browser's per-host connection pool — making Settings appear frozen while
+  // thumbnails were still generating. Refresh in the background instead;
+  // loadSources() re-renders the list when it returns.
   document.getElementById('settingsOverlay').classList.add('show');
   document.getElementById('settingsPanel').classList.add('show');
+  renderSettingsList();
+  loadSources().catch(() => {});
 }
 function closeSettings() {
   document.getElementById('settingsOverlay').classList.remove('show');
@@ -970,6 +1048,48 @@ async function loadSources() {
 async function loadHistory() {
   try { watchHistory = await apiGet('/api/history') || {}; }
   catch { watchHistory = {}; }
+}
+
+async function loadLikes() {
+  try { likes = await apiGet('/api/likes') || {}; }
+  catch { likes = {}; }
+}
+
+// Toggle the like state of the currently-playing video.
+function toggleLikeCurrent() {
+  const v = sources[currentSourceIdx] && sources[currentSourceIdx].files[currentVideoIdx];
+  if (!v) return;
+  setLike(v.path, !likes[v.path]);
+}
+
+// Optimistically update local state + UI, then persist. Roll back and warn on
+// failure so the button never lies about whether the like was saved.
+async function setLike(path, liked) {
+  const prev = likes[path];
+  if (liked) likes[path] = new Date().toISOString();
+  else delete likes[path];
+  updateLikeButton();
+  try {
+    await apiPost('/api/likes', { path, liked });
+    toast(liked ? t('toast_liked') : t('toast_unliked'));
+  } catch {
+    if (prev === undefined) delete likes[path];
+    else likes[path] = prev;
+    updateLikeButton();
+    toast(t('toast_like_failed'));
+  }
+}
+
+// Reflect the current video's like state on the watch-page Like button.
+function updateLikeButton() {
+  const btn = document.getElementById('likeBtn');
+  if (!btn) return;
+  const v = sources[currentSourceIdx] && sources[currentSourceIdx].files[currentVideoIdx];
+  const liked = !!(v && likes[v.path]);
+  btn.classList.toggle('liked', liked);
+  btn.setAttribute('aria-pressed', liked ? 'true' : 'false');
+  const label = btn.querySelector('.like-label');
+  if (label) label.textContent = liked ? t('watch_liked') : t('watch_like');
 }
 
 async function saveProgress(path, position, duration) {
@@ -1025,6 +1145,21 @@ async function removeSource(idx) {
   toast(t('toast_source_removed'));
 }
 
+async function rescanAll() {
+  const btn = document.getElementById('rescanAllBtn');
+  if (btn) { btn.disabled = true; btn.textContent = t('settings_rescanning'); }
+  try {
+    const res = await apiPost('/api/scan/all', {});
+    await loadSources();   // pull refreshed file lists in + re-render the settings list
+    rerender();            // refresh the home grid / current view with new files
+    toast(t('toast_rescan_done', { count: res.count || 0 }));
+  } catch {
+    toast(t('toast_rescan_failed'));
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = t('settings_rescan'); }
+  }
+}
+
 function renderSettingsList() {
   const list = document.getElementById('settingsSourceList');
   list.innerHTML = '';
@@ -1059,6 +1194,7 @@ function getVideos({ filter = { type: 'all' }, search = '', excludeKey = null } 
       const key = `${si}:${fi}`;
       if (excludeKey && key === excludeKey) return;
       if (filter.type === 'history' && !watchHistory[f.path]) return;
+      if (filter.type === 'liked' && !likes[f.path]) return;
       out.push({ ...f, sourceIdx: si, videoIdx: fi, sourceName: s.name });
     });
   });
@@ -1068,6 +1204,11 @@ function getVideos({ filter = { type: 'all' }, search = '', excludeKey = null } 
       const tb = watchHistory[b.path]?.lastWatched || '';
       return tb.localeCompare(ta);
     });
+  }
+  if (filter.type === 'liked') {
+    // Most-recently-liked first (YouTube "Liked videos" order).
+    out.sort((a, b) =>
+      String(likes[b.path] || '').localeCompare(String(likes[a.path] || '')));
   }
   return out;
 }
@@ -1102,6 +1243,8 @@ function renderChips() {
     () => { activeFilter = { type: 'all' }; renderHome(); });
   mkChip(t('chip_history'), activeFilter.type === 'history',
     () => { activeFilter = { type: 'history' }; renderHome(); });
+  mkChip(t('chip_liked'), activeFilter.type === 'liked',
+    () => { activeFilter = { type: 'liked' }; renderHome(); });
   sources.forEach((s, i) => {
     mkChip(s.name,
       activeFilter.type === 'source' && activeFilter.idx === i,
@@ -1132,6 +1275,13 @@ function renderHome() {
     empty.style.display = '';
     empty.querySelector('p').textContent = t('home_no_history_title');
     empty.querySelector('.hint').textContent = t('home_no_history_hint');
+    return;
+  }
+  if (videos.length === 0 && activeFilter.type === 'liked') {
+    grid.style.display = 'none';
+    empty.style.display = '';
+    empty.querySelector('p').textContent = t('home_no_liked_title');
+    empty.querySelector('.hint').textContent = t('home_no_liked_hint');
     return;
   }
 
@@ -1525,6 +1675,7 @@ async function showWatch(sourceIdx, videoIdx) {
 
   document.getElementById('videoTitle').textContent = v.name;
   document.getElementById('videoStats').textContent = formatSize(v.size);
+  updateLikeButton();
 
   apiGet(`/api/video/${sourceIdx}/${videoIdx}/duration`).then(res => {
     v.duration = formatTime(res.duration);
@@ -1611,7 +1762,7 @@ function scheduleSidebarThumbs() {
 
 function rerender() {
   const r = parseHash();
-  if (r.view === 'watch') renderSidebar();
+  if (r.view === 'watch') { renderSidebar(); updateLikeButton(); }
   else renderHome();
 }
 
@@ -1655,9 +1806,11 @@ function loadVisibleThumbs() {
       const src = thumb.dataset.thumbUrl;
       const img = document.createElement('img');
       img.alt = '';
-      // Sidebar (recommended) thumbnails are non-critical: hint the browser to
-      // fetch them behind the video media so they never delay segment loads.
-      if (thumb.classList.contains('sidebar-thumb')) img.fetchPriority = 'low';
+      // All thumbnails are non-critical: hint the browser to fetch them behind
+      // foreground requests (API calls like /api/sources & /api/play, and video
+      // segments) so they never starve the per-host connection pool or delay
+      // segment loads.
+      img.fetchPriority = 'low';
       img.src = src;
       img.onload = () => {
         const pl = thumb.querySelector('.placeholder');
@@ -1746,7 +1899,7 @@ function initI18n() {
 }
 
 initI18n();
-Promise.all([loadSources(), loadHistory()]).then(() => applyRoute());
+Promise.all([loadSources(), loadHistory(), loadLikes()]).then(() => applyRoute());
 </script>
 </body>
 </html>

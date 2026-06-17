@@ -10,6 +10,7 @@ __pycache__/
 # User data (per-deployment, not source)
 history.json
 sources.json
+likes.json
 
 # Local-only config / IDE
 .claude/

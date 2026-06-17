@@ -57,6 +57,13 @@ history = {}
 HISTORY_FILE = Path(__file__).parent / 'history.json'
 _history_lock = threading.Lock()
 
+# Liked videos, keyed by absolute file path (stable across rescans/reordering).
+# { path: likedAt-ISO-string }. Persisted to likes.json (bind-mounted in
+# docker-compose, so it survives container restarts).
+likes = {}
+LIKES_FILE = Path(__file__).parent / 'likes.json'
+_likes_lock = threading.Lock()
+
 # Limit concurrent thumbnail generation to avoid crashing
 _thumb_semaphore = threading.Semaphore(4)
 
@@ -117,8 +124,24 @@ def _save_history_locked():
     HISTORY_FILE.write_text(json.dumps(history, ensure_ascii=False))
 
 
+def load_likes():
+    global likes
+    if not LIKES_FILE.exists():
+        return
+    try:
+        likes = json.loads(LIKES_FILE.read_text())
+    except Exception as e:
+        print(f"ERROR loading likes: {e}")
+        likes = {}
+
+
+def _save_likes_locked():
+    LIKES_FILE.write_text(json.dumps(likes, ensure_ascii=False))
+
+
 load_sources()
 load_history()
+load_likes()
 
 
 def get_duration(filepath):
@@ -213,6 +236,20 @@ def api_rescan():
     return jsonify({"ok": True, "count": len(s['files'])})
 
 
+@app.route('/api/scan/all', methods=['POST'])
+def api_rescan_all():
+    """Re-scan every source folder (recursively) and refresh each file list.
+
+    scan_folder() returns [] for a path that no longer exists, so a removed or
+    unmounted folder simply reports 0 files instead of failing the whole scan.
+    """
+    total = 0
+    for s in sources:
+        s['files'] = scan_folder(s['path'])
+        total += len(s['files'])
+    return jsonify({"ok": True, "count": total, "sources": len(sources)})
+
+
 @app.route('/api/video/<int:source_idx>/<int:file_idx>/duration')
 def api_duration(source_idx, file_idx):
     if not (0 <= source_idx < len(sources)):
@@ -273,6 +310,27 @@ def api_history_clear():
         history.clear()
         _save_history_locked()
     return jsonify({"ok": True})
+
+
+@app.route('/api/likes')
+def api_likes_get():
+    return jsonify(likes)
+
+
+@app.route('/api/likes', methods=['POST'])
+def api_likes_set():
+    data = request.get_json(force=True)
+    path = (data.get('path') or '').strip()
+    if not path:
+        return jsonify({"error": "missing path"}), 400
+    liked = bool(data.get('liked', True))
+    with _likes_lock:
+        if liked:
+            likes[path] = datetime.datetime.utcnow().isoformat() + 'Z'
+        else:
+            likes.pop(path, None)
+        _save_likes_locked()
+    return jsonify({"ok": True, "liked": liked})
 
 
 def _hls_key(filepath):
